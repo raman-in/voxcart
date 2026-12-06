@@ -1,21 +1,21 @@
 # VoxCart — Smart In-Store Voice Shopping Assistant
 
 Gemini Live (Speech-to-Speech) powered voice assistant for physical retail stores.  
-Customers scan a QR code, open a browser session, and speak their needs. The agent discovers products, checks live inventory, guides to aisle/shelf, and creates time-limited reservations — all grounded in backend data.
+Customers scan a QR code, open a browser or mobile session, and speak their needs. The agent discovers products, checks live inventory, guides to aisle/shelf, and creates time-limited reservations — all grounded in backend data.
 
 ## Architecture
 
-- **Frontend**: React + `useGeminiLive` hook  
-  Browser mic → 16 kHz PCM → WebSocket → Backend  
-  Backend → 24 kHz PCM → Speakers + UI tool results
-
 - **Backend**: FastAPI WebSocket server  
-  Bridges browser ↔ Gemini Live API (`google-genai` SDK)  
-  Registers 6 retail tools as Function Declarations  
+  Bridges browser/mobile ↔ Gemini Live API (`google-genai` SDK)  
+  Registers retail tools as Function Declarations  
   Strict grounding: all prices, stock, and locations come from mock DB
 
-- **Tools**: `search_products`, `compare_products`, `check_store_inventory`,  
-  `get_product_location`, `get_store_offers`, `reserve_product`
+- **Web Frontend** (`frontend/`): React + `useGeminiLive` hook  
+  Full conversation panel, product grid, reservations
+
+- **Mobile UI** (`voxcart-mobile/`): Phone-style React interface  
+  QR scan splash → voice session → product cards + reservations  
+  Designed for demo (Chrome device toolbar or real phone)
 
 ## Quick Start
 
@@ -27,62 +27,72 @@ python -m venv venv
 source venv/bin/activate   # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env and set GEMINI_API_KEY=your_key
+# Edit .env and set GEMINI_API_KEY or GOOGLE_CLOUD_PROJECT
 uvicorn main:app --reload --port 8080
 ```
 
-### 2. Frontend
+### 2. Web Frontend
 
 ```bash
 cd frontend
 npm install
 npm start
 ```
+Open http://localhost:3000
 
-Open http://localhost:3000, click **Start Voice Session**, and speak.
+### 3. Mobile UI (demo)
 
-### 3. Environment
+```bash
+cd voxcart-mobile
+npm install
+npm start
+```
+Open http://localhost:3001  
+Use Chrome device toolbar for a phone frame.
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `GEMINI_API_KEY` | Yes | From Google AI Studio |
-| `MODEL` | No | Default: `gemini-2.5-flash-native-audio-preview-09-2025` |
+## Tools
+
+- `search_products` — search by category or list all products
+- `compare_products` — side-by-side comparison
+- `check_store_inventory` — live stock at a branch
+- `get_product_location` — aisle and shelf location
+- `get_store_offers` — current offers for a category
+- `reserve_product` — place a time-limited hold (requires customer name)
 
 ## Guardrails
 
 - Never invents products, prices, or stock — all answers come from tool results.
-- Reservations require explicit confirmation and recheck inventory.
-- No payment handling — only time-limited holds + POS handoff.
-- Human escalation supported via conversation.
-
-## Deployment (Cloud Run)
-
-```bash
-# Backend
-gcloud run deploy voxcart-backend --source backend --allow-unauthenticated
-
-# Frontend (static)
-npm run build
-# Deploy build/ to Firebase Hosting, Cloud Storage, or any static host
-```
+- Reservations require a customer name and recheck inventory.
+- No payment handling — only time-limited holds.
+- Duplicate reservations for the same product + name are blocked.
+- Session can be closed by voice (“please close the session”) or button.
 
 ## Project Structure
 
 ```
 voxcart/
-├── backend/
-│   ├── main.py          # FastAPI + Gemini Live WebSocket
-│   ├── tools.py         # Function declarations + executor
-│   ├── mock_db.py       # Catalogue, inventory, locations, reservations
-│   └── requirements.txt
-└── frontend/
-    └── src/
-        ├── useGeminiLive.js   # Bidirectional audio hook
-        └── App.js             # UI
+├── backend/          # FastAPI + Gemini Live WebSocket
+│   ├── main.py
+│   ├── tools.py
+│   └── mock_db.py
+├── frontend/         # React web UI (port 3000)
+└── voxcart-mobile/   # Phone-style React UI (port 3001)
 ```
 
-## Notes
+## Environment Variables (backend/.env)
 
-- Audio format: Input 16-bit PCM 16 kHz mono; Output 24 kHz.
-- Native VAD and interruption handling are provided by Gemini Live.
-- For production: replace mock DB with real PIM/POS/ERP APIs, add auth, and use ephemeral tokens for client-side Live API if desired.
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `GEMINI_API_KEY` | Optional | AI Studio key (fallback) |
+| `GOOGLE_CLOUD_PROJECT` | Optional | Vertex AI project ID |
+| `GOOGLE_CLOUD_LOCATION` | Optional | e.g. `us-central1` or `global` |
+| `MODEL` | Optional | Live model name |
+
+## Demo Flow
+
+1. Start backend + mobile UI.
+2. Open mobile UI → QR scan splash appears.
+3. Click **Start Voice**.
+4. Ask for products, location, or reservation.
+5. Reservation card appears with reference.
+6. Say “please close the session” or click End Session.
